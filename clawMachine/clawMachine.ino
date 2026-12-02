@@ -19,7 +19,7 @@ int backwardXSpeed = 1200;
 int backwardYSpeed = 1300;
 int stationarySpeed = 1500;
 int clawLowerSpeed = 1300;
-int clawRaiseSpeed = 1750;
+int clawRaiseSpeed = 1705;
 
 int X_MIN_LIMIT_PIN = 2;
 int X_MAX_LIMIT_PIN = 1;
@@ -27,8 +27,7 @@ int Y_LEFT_MIN_LIMIT_PIN = 5;
 int Y_LEFT_MAX_LIMIT_PIN = 8;
 int Y_RIGHT_MIN_LIMIT_PIN = 3;
 int Y_RIGHT_MAX_LIMIT_PIN = 4;
-int Z_MIN_LIMIT_PIN = 11;
-int Z_MAX_LIMIT_PIN = 12;
+int Z_MIN_LIMIT_PIN = 7;
 
 const int ELECTROMAGNET_PIN = 1;  // P1 slot 1 output channel
 
@@ -48,7 +47,7 @@ typedef struct {
   int z;
   int seconds;
 } clawPositionAnimationStep;
- int CLAW_LOWER_SEC = 3.6;
+ int CLAW_LOWER_SEC = 4;
 clawPositionAnimationStep clawAnimation[] = {
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},  //Home postion 1 pick up box
@@ -112,6 +111,7 @@ unsigned long clawButtonPreviousTime = 0;
 unsigned long clawButtonHeldTime = 0;
 
 bool wasAutoMode = false;
+bool hitZLimit = false;
 
 void loop() {
   bool autoMode = (digitalRead(MODE_SWITCH_PIN) == LOW);
@@ -145,8 +145,11 @@ void handleAutoMode() {
     moveX(backwardXSpeed);
     moveZ(0);
     bool yHomed = homeY(true);
-    if (limitHit(X_MIN_LIMIT_PIN) && yHomed) {
+    bool zHomed = homeZ(true);
+
+    if (limitHit(X_MIN_LIMIT_PIN) && yHomed && zHomed) {
       isResetting = false;
+      hitZLimit = false;
       currentAnimationStep = 0;
       startTimer();
     }
@@ -200,19 +203,49 @@ bool homeY(bool toMax) {
   return rightDone && leftDone;
 }
 
+unsigned long ZPreviousMillis = 0;   // Stores when the current timer started
+unsigned long zResetTimer = 2;
+bool homeZ(bool toMax) {
+  bool initialZLimitHit = !limitHit(Z_MIN_LIMIT_PIN);
+    /*
+    Serial.println("hitZLimit");
+    Serial.println(hitZLimit);
+    Serial.println("timerHasElapsed");
+    Serial.println(timerHasElapsed(1));
+*/
+  //raise until we hit Z limit then lower a smidge
+  if(!initialZLimitHit && !hitZLimit){
+    moveZ(clawRaiseSpeed);
+    //Serial.println("raising");
+  } else {
+    if(!hitZLimit){
+      ZPreviousMillis = millis();
+      hitZLimit = true;
+    }
+    if(hitZLimit && !timerHasElapsed(zResetTimer, ZPreviousMillis)){
+      moveZ(clawLowerSpeed);
+     // Serial.println("lowering");
+    } else {
+      moveZ(stationarySpeed);
+      //Serial.println("stopping");
+    }
+  }
+  return hitZLimit && timerHasElapsed(zResetTimer, ZPreviousMillis);
+}
+
 // Drives the claw directly from the joystick/button inputs.
 void handleManualMode() {
 
   if (isPressed(joyXLeft) && (P1.readDiscrete(1,X_MAX_LIMIT_PIN) == LOW)){
     XmotorSparkMax.writeMicroseconds(forwardXSpeed);
-    Serial.println("x Left");
-    Serial.println(analogRead(joyXLeft));
+    //Serial.println("x Left");
+    //Serial.println(analogRead(joyXLeft));
 
 
   }else if(isPressed(joyXRight) && P1.readDiscrete(1,X_MIN_LIMIT_PIN) == LOW){
     XmotorSparkMax.writeMicroseconds(backwardXSpeed);
-    Serial.println(analogRead(joyXRight));
-    Serial.println("x RIGHT");
+    //Serial.println(analogRead(joyXRight));
+    //Serial.println("x RIGHT");
   } else{
     XmotorSparkMax.writeMicroseconds(stationarySpeed);
   }
@@ -284,10 +317,19 @@ void startTimer() {
 }
 
 // Returns true once `seconds` have passed since the timer started, and restarts the timer.
-bool timerHasElapsed(int seconds) {
+bool timerHasElapsed(unsigned long seconds) {
   unsigned long currentMillis = millis();
   if (currentMillis - previousMillis >= (unsigned long)seconds * 1000UL) {
     previousMillis = currentMillis;
+    return true;
+  }
+  return false;
+}
+
+bool timerHasElapsed(unsigned long seconds, long timer) {
+  unsigned long currentMillis = millis();
+  if (currentMillis - timer >= (unsigned long)seconds * 1000UL) {
+    timer = currentMillis;
     return true;
   }
   return false;
@@ -338,6 +380,9 @@ void moveY(int y) {
 
 // Z (claw): no limit switches in use, same as manual mode.
 void moveZ(int z) {
+  
+  if (z > stationarySpeed && (!limitHit(Z_MIN_LIMIT_PIN))) z = 0;
+
   int zSpeed = (z == 0) ? stationarySpeed : z;
   ZmotorSparkMax.writeMicroseconds(zSpeed);
 }
