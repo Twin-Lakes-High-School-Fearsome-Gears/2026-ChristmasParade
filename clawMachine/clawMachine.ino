@@ -122,6 +122,7 @@ void loop() {
     setElectromagnet(false);
     stepStarted = false;
     releaseAtEndOfStep = false;
+    hitZLimit = false;
     if (autoMode) {
       isResetting = true;
       currentAnimationStep = 0;
@@ -139,11 +140,11 @@ void loop() {
 // Runs the claw through the pre-programmed animation.
 void handleAutoMode() {
   if (isResetting) {
-    // Drive to the home corner (X min, Y max), squaring the Y sides on the way.
-    // Y is driven only by homeY() here; also calling move() would write stop to
-    // the Y motors every loop and make them fight the homing speed (jitter).
+    // Drive to the home corner (X min, Y max, Z top), squaring the Y sides on the way.
+    // Y and Z are driven only by homeY()/homeZ() here. Writing stop to a motor
+    // and then a homing speed in the same loop makes the servo pulses alternate
+    // between the two values, so the motor fights itself (jitter).
     moveX(backwardXSpeed);
-    moveZ(0);
     bool yHomed = homeY(true);
     bool zHomed = homeZ(true);
 
@@ -326,13 +327,9 @@ bool timerHasElapsed(unsigned long seconds) {
   return false;
 }
 
-bool timerHasElapsed(unsigned long seconds, long timer) {
-  unsigned long currentMillis = millis();
-  if (currentMillis - timer >= (unsigned long)seconds * 1000UL) {
-    timer = currentMillis;
-    return true;
-  }
-  return false;
+// Returns true once `seconds` have passed since `startMillis`. Does not restart anything.
+bool timerHasElapsed(unsigned long seconds, unsigned long startMillis) {
+  return millis() - startMillis >= seconds * 1000UL;
 }
 
 // Limit switches live on P1 slot 1; HIGH means the switch is pressed.
@@ -378,7 +375,7 @@ void moveY(int y) {
   YLeftMotorSparkMax.writeMicroseconds(stationarySpeed - offset);
 }
 
-// Z (claw): no limit switches in use, same as manual mode.
+// Z (claw): raising stops at the top limit switch (reads LOW when the claw is at the top).
 void moveZ(int z) {
   
   if (z > stationarySpeed && (!limitHit(Z_MIN_LIMIT_PIN))) z = 0;
