@@ -143,7 +143,6 @@ void handleAutoMode() {
     // Y is driven only by homeY() here; also calling move() would write stop to
     // the Y motors every loop and make them fight the homing speed (jitter).
     moveX(backwardXSpeed);
-    moveZ(0);
     bool yHomed = homeY(true);
     bool zHomed = homeZ(true);
 
