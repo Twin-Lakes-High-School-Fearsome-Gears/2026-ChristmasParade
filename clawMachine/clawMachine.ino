@@ -50,24 +50,28 @@ typedef struct {
  int CLAW_LOWER_SEC = 4;
 clawPositionAnimationStep clawAnimation[] = {
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},
+    {0, 0, 0, 1}, //HOLD AT bottom for 1 second
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},  //Home postion 1 pick up box
     {0, forwardYSpeed, 0, 15},  //move from 1 - 2
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  // put down box
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {forwardXSpeed, 0, 0, 10},  // move from 2 - 3 
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  // pick up box
+    {0, 0, 0, 1}, //HOLD AT bottom for 1 second
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {0, backwardYSpeed, 0, 15},  // move from 3 - 4
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  //put down box
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {backwardXSpeed, forwardYSpeed, 0, 15},  //move from 4 - 2 
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  //pick up box
+    {0, 0, 0, 1}, //HOLD AT bottom for 1 second
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {forwardXSpeed, 0, 0, 10},  // move from 2 - 3
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  //put down box
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {0, backwardYSpeed, 0, 15},  // move from 3 - 4
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  //pick up box
+    {0, 0, 0, 1}, //HOLD AT bottom for 1 second
     {0, 0, clawRaiseSpeed, CLAW_LOWER_SEC},
     {backwardXSpeed, 0, 0, 10},  // move from 4 - 1
     {0, 0, clawLowerSpeed, CLAW_LOWER_SEC},  // put down box
@@ -115,7 +119,8 @@ bool hitZLimit = false;
 
 void loop() {
   bool autoMode = (digitalRead(MODE_SWITCH_PIN) == LOW);
-
+  //Serial.println("IsautoMode");
+  //Serial.println(autoMode);
   // On a mode change, stop everything and start auto mode fresh from home.
   if (autoMode != wasAutoMode) {
     stopAllMotors();
@@ -132,7 +137,8 @@ void loop() {
   if (autoMode) {
     handleAutoMode();
   } else {
-    handleManualMode();
+    //handleManualMode();
+    stopAllMotors();
   }
 }
 
@@ -203,19 +209,17 @@ bool homeY(bool toMax) {
 }
 
 unsigned long ZPreviousMillis = 0;   // Stores when the current timer started
-unsigned long zResetTimer = 2;
+unsigned long zResetTimer = 1;
 bool homeZ(bool toMax) {
   bool initialZLimitHit = !limitHit(Z_MIN_LIMIT_PIN);
-    /*
+    
     Serial.println("hitZLimit");
     Serial.println(hitZLimit);
-    Serial.println("timerHasElapsed");
-    Serial.println(timerHasElapsed(1));
-*/
+
   //raise until we hit Z limit then lower a smidge
   if(!initialZLimitHit && !hitZLimit){
     moveZ(clawRaiseSpeed);
-    //Serial.println("raising");
+   Serial.println("raising");
   } else {
     if(!hitZLimit){
       ZPreviousMillis = millis();
@@ -223,10 +227,10 @@ bool homeZ(bool toMax) {
     }
     if(hitZLimit && !timerHasElapsed(zResetTimer, ZPreviousMillis)){
       moveZ(clawLowerSpeed);
-     // Serial.println("lowering");
+      Serial.println("lowering");
     } else {
       moveZ(stationarySpeed);
-      //Serial.println("stopping");
+      Serial.println("stopping");
     }
   }
   return hitZLimit && timerHasElapsed(zResetTimer, ZPreviousMillis);
